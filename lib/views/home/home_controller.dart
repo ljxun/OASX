@@ -10,6 +10,7 @@ import 'package:oasx/service/script_service.dart';
 import 'package:oasx/service/websocket_service.dart';
 import 'package:oasx/translation/i18n_content.dart';
 import 'package:oasx/utils/platform_utils.dart';
+import 'package:oasx/utils/storage_utils.dart';
 
 enum HomeDisplayMode { grid, list }
 
@@ -62,7 +63,7 @@ class HomeController extends GetxController {
   }
 
   void saveLayout() {
-    _storage.write(
+    _storage.writeDurable(
         StorageKey.homeLayout.name,
         jsonEncode({
           'mode': displayMode.value == HomeDisplayMode.list ? 'list' : 'grid',

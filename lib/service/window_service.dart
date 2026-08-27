@@ -9,6 +9,7 @@ import 'package:oasx/model/const/storage_key.dart';
 import 'package:oasx/model/window_state.dart';
 import 'package:oasx/service/system_tray_service.dart';
 import 'package:oasx/utils/platform_utils.dart';
+import 'package:oasx/utils/storage_utils.dart';
 import 'package:window_manager/window_manager.dart';
 
 class WindowService extends GetxService with WindowListener {
@@ -16,6 +17,7 @@ class WindowService extends GetxService with WindowListener {
 
   Timer? _debounceTimer;
   DateTime? _lastSaveTime;
+  bool _isExiting = false;
   final enableWindowState = false.obs;
   final enableSystemTray = false.obs;
 
@@ -84,7 +86,8 @@ class WindowService extends GetxService with WindowListener {
       width: size.width,
       height: size.height,
     );
-    _storage.write(StorageKey.windowState.name, json.encode(state.toJson()));
+    await _storage.writeDurable(
+        StorageKey.windowState.name, json.encode(state.toJson()));
     printInfo(info: 'save window state:${state.toJson()}');
   }
 
@@ -111,15 +114,21 @@ class WindowService extends GetxService with WindowListener {
   @override
   void onWindowClose() async {
     _debounceTimer?.cancel();
+    await _saveWindowState();
     final preventClose = await windowManager.isPreventClose();
     if (!preventClose) return;
-    await _saveWindowState();
-    // 检查是否已经设置了最小化到托盘的选项
-    if (enableSystemTray.value) {
+    // 托盘模式下关闭只是隐藏窗口,从托盘菜单退出时才真正关闭
+    if (enableSystemTray.value && !_isExiting) {
       await windowManager.hide();
       return;
     }
     await windowManager.setPreventClose(false);
+    await windowManager.close();
+  }
+
+  /// 托盘菜单退出:先保存设置,再真正关闭窗口
+  Future<void> exitApp() async {
+    _isExiting = true;
     await windowManager.close();
   }
 
@@ -134,12 +143,12 @@ class WindowService extends GetxService with WindowListener {
 
   void updateWindowStateEnable(bool newVal) {
     enableWindowState.value = newVal;
-    _storage.write(StorageKey.enableWindowState.name, newVal);
+    _storage.writeDurable(StorageKey.enableWindowState.name, newVal);
   }
 
   void updateSystemTrayEnable(bool newVal) {
     enableSystemTray.value = newVal;
-    _storage.write(StorageKey.enableSystemTray.name, newVal);
+    _storage.writeDurable(StorageKey.enableSystemTray.name, newVal);
     // 开启托盘就阻止系统关闭事件,关闭托盘则允许系统关闭事件
     windowManager.setPreventClose(newVal);
   }

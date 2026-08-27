@@ -84,6 +84,11 @@ class ArgsController extends GetxController {
     return await setArgument(
         config, task, schedulerGroup, enableArg, 'boolean', enable);
   }
+
+  /// 按任务自身的间隔配置,让服务端重新计算下次运行时间
+  Future<bool> syncScriptTaskNextRun(String config, String task) async {
+    return await ApiClient().syncNextRun(config, task);
+  }
 }
 
 class GroupsModel {

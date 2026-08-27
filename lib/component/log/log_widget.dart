@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:easy_rich_text/easy_rich_text.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:oasx/translation/i18n_content.dart';
 import 'package:styled_widget/styled_widget.dart';
 import 'log_mixin.dart';
 
@@ -190,6 +191,7 @@ class TopLogPanel extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium),
               const Spacer(),
               if (enableAutoScroll ?? true) _autoScrollButton(),
+              _wrapButton(),
               if (enableCopy ?? true) _copyButton(),
               if (enableClear ?? true) _deleteButton(),
               if (enableCollapse ?? true) _collapseButton(),
@@ -210,6 +212,20 @@ class TopLogPanel extends StatelessWidget {
       icon: const Icon(Icons.content_copy_rounded, size: 18),
       onPressed: () => controller.copyLogs(),
     );
+  }
+
+  Widget _wrapButton() {
+    return Obx(() => IconButton(
+          tooltip: controller.wrapLog.value
+              ? I18n.log_wrap_on.tr
+              : I18n.log_wrap_off.tr,
+          icon: Icon(
+            controller.wrapLog.value ? Icons.wrap_text : Icons.short_text,
+            size: 20,
+          ),
+          isSelected: controller.wrapLog.value,
+          onPressed: controller.toggleWrapLog,
+        ));
   }
 
   Widget _autoScrollButton() {
@@ -243,7 +259,7 @@ class TopLogPanel extends StatelessWidget {
 }
 
 /// 日志内容区
-class LogContent extends StatelessWidget {
+class LogContent extends StatefulWidget {
   final LogMixin controller;
   final ScrollController scrollController;
   final Function() onUserScroll;
@@ -256,29 +272,110 @@ class LogContent extends StatelessWidget {
   });
 
   @override
+  State<LogContent> createState() => _LogContentState();
+}
+
+class _LogContentState extends State<LogContent> {
+  final ScrollController _horizontalController = ScrollController();
+
+  /// 缓存不换行模式下的内容宽度,避免每次刷新都重新测量
+  String? _widestLine;
+  double _measuredWidth = 0;
+  TextStyle? _measuredStyle;
+
+  @override
+  void dispose() {
+    _horizontalController.dispose();
+    super.dispose();
+  }
+
+  /// 中日韩字符按两个字符宽度估算,用于快速挑出最长的一行
+  int _visualLength(String text) {
+    int len = 0;
+    for (final rune in text.runes) {
+      len += rune > 0x2000 ? 2 : 1;
+    }
+    return len;
+  }
+
+  /// 不换行时的内容宽度:取最长一行的实际渲染宽度
+  double _contentWidth(List<String> logs, TextStyle style, double viewportWidth) {
+    String widest = '';
+    int widestLen = -1;
+    for (final line in logs) {
+      final len = _visualLength(line);
+      if (len > widestLen) {
+        widestLen = len;
+        widest = line;
+      }
+    }
+    if (widest != _widestLine || style != _measuredStyle) {
+      final painter = TextPainter(
+        text: TextSpan(text: widest, style: style),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.of(context).textScaler,
+      )..layout();
+      _widestLine = widest;
+      _measuredStyle = style;
+      // 富文本会给日志等级追加空格,留一点余量
+      _measuredWidth = painter.width + 48;
+    }
+    return max(_measuredWidth, viewportWidth);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.fromLTRB(0, 0, 0, 10),
       child: NotificationListener<UserScrollNotification>(
         onNotification: (notification) {
-          onUserScroll();
+          // 横向滚动不影响自动滚动状态
+          if (notification.metrics.axis == Axis.vertical) {
+            widget.onUserScroll();
+          }
           return false;
         },
-        child: Obx(() => ListView.builder(
-              controller: scrollController,
-              itemCount: controller.logs.length,
+        // SelectionArea 让多行日志可以连续拖选复制
+        child: SelectionArea(
+          child: Obx(() {
+            final style = _selectStyle(context);
+            final wrap = widget.controller.wrapLog.value;
+            final logs = widget.controller.logs;
+            final list = ListView.builder(
+              controller: widget.scrollController,
+              itemCount: logs.length,
               itemBuilder: (context, index) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 1),
                 child: EasyRichText(
-                  controller.logs[index],
+                  logs[index],
                   patternList: _buildPatterns(),
-                  selectable: true,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  defaultStyle: _selectStyle(context),
+                  softWrap: wrap,
+                  maxLines: wrap ? null : 1,
+                  overflow: wrap ? TextOverflow.clip : TextOverflow.visible,
+                  defaultStyle: style,
                 ),
               ),
-            ).paddingAll(10)),
+            );
+            if (wrap) return list.paddingAll(10);
+            // 不换行:横向滚动查看超长日志
+            return LayoutBuilder(builder: (context, constraints) {
+              return Scrollbar(
+                controller: _horizontalController,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _horizontalController,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: _contentWidth(logs, style, constraints.maxWidth - 20),
+                    child: list,
+                  ).paddingAll(10),
+                ),
+              );
+            });
+          }),
+        ),
       ),
     ).constrained(width: double.infinity, height: double.infinity);
   }

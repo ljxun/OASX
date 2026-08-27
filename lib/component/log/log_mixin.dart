@@ -27,6 +27,9 @@ mixin LogMixin on GetxController {
   /// collapse log content
   final collapseLog = false.obs;
 
+  /// wrap long log lines instead of truncating them
+  final wrapLog = false.obs;
+
   /// logs buffer, used to limit speeded log refresh
   final _pendingLogs = <String>[];
 
@@ -108,7 +111,13 @@ mixin LogMixin on GetxController {
   }
 
   void addLog(String log) {
-    _pendingLogs.add(log);
+    // 服务端用 rich 固定 80 列输出:每行补满尾随空格,超长内容还会被硬折成多行
+    // 一次推送可能包含多行,逐行清掉补白后分别入列
+    for (final line in log.split('\n')) {
+      final trimmed = line.replaceAll('\r', '').trimRight();
+      if (trimmed.isEmpty) continue;
+      _pendingLogs.add(trimmed);
+    }
   }
 
   void clearLog() {
@@ -117,11 +126,13 @@ mixin LogMixin on GetxController {
   }
 
   void copyLogs() {
-    final allLogs = logs.join("");
+    final allLogs = logs.join("\n");
     Clipboard.setData(ClipboardData(text: allLogs));
     Get.snackbar(I18n.tip.tr, I18n.copy_success.tr,
         duration: const Duration(seconds: 1));
   }
+
+  void toggleWrapLog() => wrapLog.value = !wrapLog.value;
 
   void toggleAutoScroll() {
     autoScroll.value = !autoScroll.value;

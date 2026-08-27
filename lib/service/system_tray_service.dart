@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'package:get/get.dart';
 import 'package:oasx/model/script_model.dart';
 import 'package:oasx/service/script_service.dart';
+import 'package:oasx/service/window_service.dart';
 import 'package:oasx/translation/i18n_content.dart';
 import 'package:oasx/utils/platform_utils.dart';
 import 'package:oasx/views/overview/overview_view.dart';
@@ -60,9 +61,9 @@ class SystemTrayService extends GetxService {
       MenuItemLabel(
         label: I18n.exit.tr,
         onClicked: (_) async {
-          await windowManager.setPreventClose(false);
           await hideTray();
-          await windowManager.close();
+          // 走正常关闭流程,保证窗口位置等设置能落盘
+          await Get.find<WindowService>().exitApp();
         },
       ),
     ]);

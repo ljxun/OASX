@@ -273,4 +273,14 @@ class I18n {
   static const String horizontal_margin = 'Horizontal margin';
   static const String refresh = 'Refresh';
   static const String refresh_done = 'Refresh done';
+  static const String log_wrap_on = 'Wrap long lines';
+  static const String log_wrap_off = 'No wrap (scroll horizontally)';
+  static const String copy_to = 'Copy to...';
+  static const String no_other_config = 'No other config to copy to';
+  static const String select_all = 'Select all';
+  static const String invert_selection = 'Invert';
+  static const String fail = 'Fail';
+  static const String run_now = 'Run now';
+  static const String run_later = 'Run later';
+  static const String close_task = 'Close task';
 }

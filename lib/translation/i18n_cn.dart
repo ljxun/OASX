@@ -116,6 +116,16 @@ final Map<String, String> _cn_ui = {
   I18n.horizontal_margin: '左右边距',
   I18n.refresh: '刷新',
   I18n.refresh_done: '刷新完成',
+  I18n.log_wrap_on: '当前:自动换行,点击切换为不换行',
+  I18n.log_wrap_off: '当前:不换行(可左右滚动),点击切换为自动换行',
+  I18n.copy_to: '复制到...',
+  I18n.no_other_config: '没有其他可复制的配置',
+  I18n.select_all: '全选',
+  I18n.invert_selection: '反选',
+  I18n.fail: '失败',
+  I18n.run_now: '立即运行',
+  I18n.run_later: '稍后运行',
+  I18n.close_task: '关闭任务',
 };
 
 final Map<String, String> _cn_menu = {

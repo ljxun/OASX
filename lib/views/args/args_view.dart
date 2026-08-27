@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_pickers/pickers.dart';
 import 'package:flutter_pickers/style/default_style.dart';
 import 'package:get/get.dart';
+import 'package:oasx/component/copy_to_config_dialog.dart';
+import 'package:oasx/component/task_actions.dart';
 import 'package:oasx/service/theme_service.dart';
 import 'package:oasx/service/websocket_service.dart';
 import 'package:oasx/views/nav/view_nav.dart';
@@ -81,11 +83,15 @@ class Args extends StatelessWidget {
                                     ),
                                   Text(name.tr),
                                   const Spacer(),
+                                  // 调度相关的按钮只出现在 scheduler 分组
+                                  if (name == ArgsController.schedulerGroup)
+                                    ..._schedulerActions(
+                                        effectiveScriptName, effectiveTaskName),
                                   // 复制按钮
                                   IconButton(
                                     icon: const Icon(Icons.content_copy),
                                     onPressed: () => _showCopyDialog(context, name),
-                                    tooltip: '复制到...',
+                                    tooltip: I18n.copy_to.tr,
                                   ),
                                 ].toRow(
                                     mainAxisAlignment: MainAxisAlignment.start,
@@ -96,6 +102,24 @@ class Args extends StatelessWidget {
                   .constrained(maxWidth: 700, minWidth: 100))
           .alignment(Alignment.topCenter);
     });
+  }
+
+  /// scheduler 分组上的"立即运行 / 稍后运行"按钮
+  List<Widget> _schedulerActions(String script, String task) {
+    return [
+      IconButton(
+        icon: const Icon(Icons.flash_on),
+        tooltip: I18n.run_now.tr,
+        onPressed: () async =>
+            showTaskActionResult(await runTaskNow(script, task)),
+      ),
+      IconButton(
+        icon: const Icon(Icons.access_time),
+        tooltip: I18n.run_later.tr,
+        onPressed: () async =>
+            showTaskActionResult(await runTaskLater(script, task)),
+      ),
+    ];
   }
 
   List<Widget> _children(String groupName) {
@@ -142,83 +166,10 @@ class Args extends StatelessWidget {
   // 显示复制对话框
   void _showCopyDialog(BuildContext context, String groupName) {
     final navController = Get.find<NavCtrl>();
-    final currentScript = scriptName ?? navController.selectedScript.value;
-    final currentTask = taskName ?? navController.selectedMenu.value;
-    
-    // 获取所有配置列表（排除当前配置和首页）
-    final configList = navController.navNameList.value
-        .where((name) => name != currentScript && name != 'Home')
-        .toList();
-    
-    // 如果没有可复制的配置，直接返回
-    if (configList.isEmpty) {
-      Get.snackbar(
-        '提示',
-        '没有其他可复制的配置',
-        duration: const Duration(seconds: 2),
-      );
-      return;
-    }
-    
-    // 已选中的配置
-    final selectedConfigs = <String>{}.obs;
-    
-    Get.defaultDialog(
-      title: '复制到...',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: configList.map((configName) {
-          return Obx(() => CheckboxListTile(
-            value: selectedConfigs.contains(configName),
-            onChanged: (value) {
-              if (value == true) {
-                selectedConfigs.add(configName);
-              } else {
-                selectedConfigs.remove(configName);
-              }
-            },
-            title: Text(configName.tr),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-          ));
-        }).toList(),
-      ),
-      textConfirm: I18n.confirm.tr,
-      textCancel: I18n.cancel.tr,
-      onConfirm: () async {
-        if (selectedConfigs.isNotEmpty) {
-          final model = TaskItemModel(
-            currentScript,
-            currentTask,
-            '',
-            groupName: groupName,
-          );
-          
-          // 复制到所有选中的配置，等待所有操作完成
-          int successCount = 0;
-          for (final targetConfig in selectedConfigs) {
-            final result = await navController.copyTask(model, targetConfig);
-            if (result) {
-              successCount++;
-            }
-          }
-          
-          // 关闭对话框
-          Get.back();
-
-          // 显示复制结果
-          if (successCount > 0) {
-            String tipMsg = '${model.scriptName}-[${model.taskName.value.tr}][${model.groupName!.tr}] -> $selectedConfigs';
-            Get.snackbar(
-              I18n.copy_success.tr,
-              '$tipMsg 成功复制 $successCount/${selectedConfigs.length} 个配置',
-              duration: const Duration(seconds: 2),
-            );
-          }
-        } else {
-          Get.back();
-        }
-      },
-      onCancel: () => Get.back(),
+    showCopyToConfigDialog(
+      scriptName: scriptName ?? navController.selectedScript.value,
+      taskName: taskName ?? navController.selectedMenu.value,
+      groupName: groupName,
     );
   }
 }

@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:oasx/api/api_client.dart';
+import 'package:oasx/component/copy_to_config_dialog.dart';
+import 'package:oasx/component/task_actions.dart';
 import 'package:oasx/service/theme_service.dart';
+import 'package:oasx/translation/i18n_content.dart';
 import 'package:oasx/views/nav/view_nav.dart';
 import 'package:oasx/views/overview/overview_view.dart';
 import 'package:styled_widget/styled_widget.dart';
-
-import '../../../translation/i18n_content.dart';
 
 // 第一级 节点
 class TreeNode1 extends StatefulWidget {
@@ -90,7 +91,8 @@ class TreeNode1State extends State<TreeNode1> {
           },
           feedback: _buildFeedback(context),
           child: GestureDetector(
-            onSecondaryTapUp: (_) => _showCopyDialog(context),
+            onSecondaryTapUp: (details) =>
+                _showContextMenu(context, details.globalPosition),
             child: TextButton(
               style: ButtonStyle(
                 padding:
@@ -152,86 +154,51 @@ class TreeNode1State extends State<TreeNode1> {
     );
   }
 
-  // 显示复制对话框
-  void _showCopyDialog(BuildContext context) {
-    final navController = Get.find<NavCtrl>();
-    final currentScript = navController.selectedScript.value;
-    final currentTask = widget.title;
-    
-    // 获取所有配置列表（排除当前配置和首页）
-    final configList = navController.navNameList.value
-        .where((name) => name != currentScript && name != 'Home')
-        .toList();
-    
-    // 如果没有可复制的配置，直接返回
-    if (configList.isEmpty) {
-      Get.snackbar(
-        '提示',
-        '没有其他可复制的配置',
-        duration: const Duration(seconds: 2),
+  // 显示右键菜单
+  void _showContextMenu(BuildContext context, Offset position) {
+    final scriptName = Get.find<NavCtrl>().selectedScript.value;
+    final taskName = widget.title;
+
+    PopupMenuItem<void> item(
+        IconData icon, String label, Future<void> Function() onTap,
+        {Color? color}) {
+      return PopupMenuItem<void>(
+        height: 36,
+        onTap: onTap,
+        child: <Widget>[
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(color: color)),
+        ].toRow(mainAxisSize: MainAxisSize.min),
       );
-      return;
     }
-    
-    // 已选中的配置
-    final selectedConfigs = <String>{}.obs;
-    
-    Get.defaultDialog(
-      title: '复制到...',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: configList.map((configName) {
-          return Obx(() => CheckboxListTile(
-            value: selectedConfigs.contains(configName),
-            onChanged: (value) {
-              if (value == true) {
-                selectedConfigs.add(configName);
-              } else {
-                selectedConfigs.remove(configName);
-              }
-            },
-            title: Text(configName.tr),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-          ));
-        }).toList(),
-      ),
-      textConfirm: I18n.confirm.tr,
-      textCancel: I18n.cancel.tr,
-      onConfirm: () async {
-        if (selectedConfigs.isNotEmpty) {
-          final model = TaskItemModel(
-            currentScript,
-            currentTask,
-            '',
-            groupName: null,
-          );
-          
-          // 复制到所有选中的配置，等待所有操作完成
-          int successCount = 0;
-          for (final targetConfig in selectedConfigs) {
-            final result = await navController.copyTask(model, targetConfig);
-            if (result) {
-              successCount++;
-            }
-          }
-          
-          // 关闭对话框
-          Get.back();
-          
-          // 显示复制结果
-          if (successCount > 0) {
-            String tipMsg = '${model.scriptName}-[${model.taskName.value.tr}] -> $selectedConfigs';
-            Get.snackbar(
-              I18n.copy_success.tr,
-              '$tipMsg 成功复制 $successCount/${selectedConfigs.length} 个配置',
-              duration: const Duration(seconds: 2),
-            );
-          }
-        } else {
-          Get.back();
-        }
-      },
-      onCancel: () => Get.back(),
+
+    showMenu<void>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+          position.dx, position.dy, position.dx + 5, position.dy + 5),
+      items: [
+        item(
+            Icons.flash_on,
+            I18n.run_now.tr,
+            () async =>
+                showTaskActionResult(await runTaskNow(scriptName, taskName))),
+        item(
+            Icons.access_time,
+            I18n.run_later.tr,
+            () async =>
+                showTaskActionResult(await runTaskLater(scriptName, taskName))),
+        item(
+            Icons.disabled_by_default_outlined,
+            I18n.close_task.tr,
+            () async =>
+                showTaskActionResult(await closeTask(scriptName, taskName)),
+            color: Colors.red),
+        const PopupMenuDivider(),
+        item(Icons.content_copy, I18n.copy_to.tr, () async {
+          showCopyToConfigDialog(scriptName: scriptName, taskName: taskName);
+        }),
+      ],
     );
   }
 }
